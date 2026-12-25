@@ -180,6 +180,7 @@ class AngularMechanismSensor(
     val getRawVelocity: () -> Double,
     val getRawPosition: () -> Double,
 ) : MechanismSensor<Radian> {
+  /** *Note: Ensure setting the rotor-to-mechanism or sensor-to-mechanism ratios.* */
   override inline val position: Value<Radian>
     get() = getRawPosition().rotations
 
