@@ -8,12 +8,12 @@ import org.team4099.lib.units.base.Time
 import org.team4099.lib.units.base.inSeconds
 import org.team4099.lib.units.base.seconds
 import org.wpilib.math.trajectory.TrapezoidProfile as WPITrapezoidProfile
+import org.wpilib.math.trajectory.TrapezoidProfileSample as WPITrapezoidProfileSample
 
-class TrapezoidProfile<U : UnitKey>(
-    val constraints: Constraints<U>,
+class TrapezoidProfile<U : UnitKey>
+private constructor(
+    private val trapezoidProfile: WPITrapezoidProfile,
 ) {
-  val trapezoidProfile = WPITrapezoidProfile(constraints.wpiConstraints)
-
   data class Constraints<U : UnitKey>(
       val maxVelocity: Value<Velocity<U>>,
       val maxAcceleration: Value<Acceleration<U>>,
@@ -25,17 +25,15 @@ class TrapezoidProfile<U : UnitKey>(
   class State<U : UnitKey>(position: Value<U>, velocity: Value<Velocity<U>>) {
     val wpiState = WPITrapezoidProfile.State(position.value, velocity.value)
 
-    var position = position
+    var position: Value<U>
       get() = Value(wpiState.position)
       set(value) {
-        field = value
         wpiState.position = value.value
       }
 
-    var velocity = velocity
+    var velocity: Value<Velocity<U>>
       get() = Value(wpiState.velocity)
       set(value) {
-        field = value
         wpiState.velocity = value.value
       }
 
@@ -45,38 +43,57 @@ class TrapezoidProfile<U : UnitKey>(
         state: WPITrapezoidProfile.State,
     ) : this(Value(state.position), Value(state.velocity))
 
-    override fun equals(other: Any?): Boolean {
-      if (this === other) return true
-      if (javaClass != other?.javaClass) return false
+    override fun equals(other: Any?) = other is State<*> && wpiState == other.wpiState
 
-      other as State<*>
-
-      if (position != other.position) return false
-      if (velocity != other.velocity) return false
-
-      return true
-    }
-
-    override fun hashCode(): Int {
-      var result = position.hashCode()
-      result = 31 * result + velocity.hashCode()
-      return result
-    }
+    override fun hashCode() = wpiState.hashCode()
   }
 
-  fun calculate(t: Time, current: State<U>, goal: State<U>): State<U> {
-    return State(trapezoidProfile.calculate(t.inSeconds, current.wpiState, goal.wpiState))
+  class Sample<U : UnitKey>
+  internal constructor(internal val wpiSample: WPITrapezoidProfileSample) {
+    val time: Time
+      get() = wpiSample.time.seconds
+
+    val position: Value<U>
+      get() = Value(wpiSample.position)
+
+    val velocity: Value<Velocity<U>>
+      get() = Value(wpiSample.velocity)
+
+    val acceleration: Value<Acceleration<U>>
+      get() = Value(wpiSample.acceleration)
   }
 
-  fun <U : UnitKey> timeLeftUntil(current: State<U>, goal: State<U>): Time {
-    return trapezoidProfile.timeLeftUntil(current.wpiState, goal.wpiState).seconds
+  val samples: List<Sample<U>>
+    get() = trapezoidProfile.getSamples().map { Sample(it) }
+
+  fun sampleAt(t: Time): Sample<U> {
+    return Sample(trapezoidProfile.sampleAt(t.inSeconds))
+  }
+
+  fun interpolate(start: Sample<U>, end: Sample<U>, t: Double): Sample<U> {
+    return Sample(trapezoidProfile.interpolate(start.wpiSample, end.wpiSample, t))
+  }
+
+  fun start(): Sample<U> {
+    return Sample(trapezoidProfile.start())
+  }
+
+  fun end(): Sample<U> {
+    return Sample(trapezoidProfile.end())
   }
 
   fun duration(): Time {
     return trapezoidProfile.duration().seconds
   }
 
-  fun isFinished(t: Time): Boolean {
-    return trapezoidProfile.isFinished(t.inSeconds)
+  companion object {
+    fun <U : UnitKey> generate(
+        constraints: Constraints<U>,
+        current: State<U>,
+        goal: State<U>,
+    ): TrapezoidProfile<U> {
+      return TrapezoidProfile(
+          WPITrapezoidProfile.generate(constraints.wpiConstraints, current.wpiState, goal.wpiState))
+    }
   }
 }

@@ -92,7 +92,6 @@ class PIDControllerTest {
     val testSensor =
         LinearMechanismSensor(
             3.827.inches,
-            (14.0 / 50.0) * (27.0 / 17.0) * (15.0 / 45.0) / 2048,
             Timescale.CTRE,
             1023.0,
             12.0.volts,

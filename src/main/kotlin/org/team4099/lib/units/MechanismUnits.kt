@@ -80,34 +80,33 @@ interface MechanismSensor<U : UnitKey> {
 
 class LinearMechanismSensor(
     val diameter: Length,
-    val ratio: Double,
     val timescale: Timescale,
     val fullPowerThrottle: Double,
     val compensationVoltage: ElectricalPotential,
     val getRawVelocity: () -> Double,
     val getRawPosition: () -> Double,
 ) : MechanismSensor<Meter> {
+  /** *Note: Ensure setting the rotor-to-mechanism or sensor-to-mechanism ratios.* */
   override inline val position: Length
-    get() = (diameter * PI) * getRawPosition() * ratio
+    get() = (diameter * PI) * getRawPosition()
 
   override inline val velocity: Value<Velocity<Meter>>
     get() {
-      val linearUnscaledVelocity = diameter.inMeters * getRawVelocity() * ratio * PI
+      val linearUnscaledVelocity = diameter.inMeters * getRawVelocity() * PI
       return (linearUnscaledVelocity / timescale.velocity.inSeconds).meters.perSecond
     }
 
-  override inline fun positionToRawUnits(position: Value<Meter>): Double =
-      position / diameter / ratio / PI
+  override inline fun positionToRawUnits(position: Value<Meter>): Double = position / diameter / PI
 
   override inline fun velocityToRawUnits(velocity: Value<Velocity<Meter>>): Double {
     val linearUnscaledVelocity = velocity.inMetersPerSecond * timescale.velocity.inSeconds
-    return linearUnscaledVelocity / diameter.inMeters / ratio / PI
+    return linearUnscaledVelocity / diameter.inMeters / PI
   }
 
   override inline fun accelerationToRawUnits(acceleration: Value<Acceleration<Meter>>): Double {
     val linearUnscaledVelocity =
         velocity.inMetersPerSecond * timescale.velocity.inSeconds * timescale.acceleration.inSeconds
-    return linearUnscaledVelocity / diameter.inMeters / ratio / PI
+    return linearUnscaledVelocity / diameter.inMeters / PI
   }
 
   override inline fun proportionalPositionGainToRawUnits(
@@ -175,7 +174,6 @@ class LinearMechanismSensor(
 }
 
 class AngularMechanismSensor(
-    val ratio: Double,
     val timescale: Timescale,
     val fullPowerThrottle: Double,
     val compensationVoltage: ElectricalPotential,
@@ -183,21 +181,20 @@ class AngularMechanismSensor(
     val getRawPosition: () -> Double,
 ) : MechanismSensor<Radian> {
   override inline val position: Value<Radian>
-    get() = (getRawPosition() * ratio).rotations
+    get() = getRawPosition().rotations
 
   override inline val velocity: Value<Velocity<Radian>>
-    get() = (getRawVelocity() * ratio / timescale.velocity.inSeconds).rotations.perSecond
+    get() = (getRawVelocity() / timescale.velocity.inSeconds).rotations.perSecond
 
-  override inline fun positionToRawUnits(position: Value<Radian>): Double =
-      position.inRotations / ratio
+  override inline fun positionToRawUnits(position: Value<Radian>): Double = position.inRotations
 
   override inline fun velocityToRawUnits(velocity: Value<Velocity<Radian>>): Double =
-      (velocity.inRotationsPerSecond * timescale.velocity.inSeconds) / ratio
+      (velocity.inRotationsPerSecond * timescale.velocity.inSeconds)
 
   override inline fun accelerationToRawUnits(acceleration: Value<Acceleration<Radian>>): Double =
       (acceleration.inRotationsPerSecondPerSecond *
           timescale.velocity.inSeconds *
-          timescale.acceleration.inSeconds) / ratio
+          timescale.acceleration.inSeconds)
 
   override inline fun proportionalPositionGainToRawUnits(
       proportionalGain: ProportionalGain<Radian, Volt>
@@ -263,43 +260,8 @@ class AngularMechanismSensor(
   }
 }
 
-fun ctreAngularMechanismSensor(
-    controller: CoreTalonFX,
-    sensorCpr: Int,
-    ratio: Double,
-    compensationVoltage: ElectricalPotential,
-): AngularMechanismSensor {
-  return AngularMechanismSensor(
-      ratio / sensorCpr,
-      Timescale.CTRE,
-      1023.0,
-      compensationVoltage,
-      { controller.rotorVelocity.valueAsDouble },
-      { controller.rotorPosition.valueAsDouble },
-  )
-}
-
 fun ctreLinearMechanismSensor(
     controller: CoreTalonFX,
-    sensorCpr: Int,
-    ratio: Double,
-    diameter: Length,
-    compensationVoltage: ElectricalPotential,
-): LinearMechanismSensor {
-  return LinearMechanismSensor(
-      diameter,
-      ratio / sensorCpr,
-      Timescale.CTRE,
-      1023.0,
-      compensationVoltage,
-      { controller.rotorVelocity.valueAsDouble },
-      { controller.rotorPosition.valueAsDouble },
-  )
-}
-
-fun ctreLinearMechanismSensor(
-    controller: CoreTalonFX,
-    ratio: Double,
     diameter: Length,
     compensationVoltage: ElectricalPotential,
 ): LinearMechanismSensor {
@@ -308,7 +270,6 @@ fun ctreLinearMechanismSensor(
 
   return LinearMechanismSensor(
       diameter,
-      ratio,
       Timescale.PHOENIX_PRO,
       1.0,
       compensationVoltage,
@@ -319,14 +280,12 @@ fun ctreLinearMechanismSensor(
 
 fun ctreAngularMechanismSensor(
     controller: CoreTalonFX,
-    ratio: Double,
     compensationVoltage: ElectricalPotential,
 ): AngularMechanismSensor {
   val velocitySignal = controller.velocity
   val positionSignal = controller.position
 
   return AngularMechanismSensor(
-      ratio,
       Timescale.PHOENIX_PRO,
       1.0,
       compensationVoltage,
@@ -337,13 +296,11 @@ fun ctreAngularMechanismSensor(
 
 fun sparkMaxAngularMechanismSensor(
     controller: SparkMax,
-    ratio: Double,
     compensationVoltage: ElectricalPotential,
 ): AngularMechanismSensor {
   val encoder = controller.encoder
 
   return AngularMechanismSensor(
-      ratio,
       Timescale.REV_NEO,
       1.0,
       compensationVoltage,
@@ -354,7 +311,6 @@ fun sparkMaxAngularMechanismSensor(
 
 fun sparkMaxLinearMechanismSensor(
     controller: SparkMax,
-    ratio: Double,
     diameter: Length,
     compensationVoltage: ElectricalPotential,
 ): LinearMechanismSensor {
@@ -362,7 +318,6 @@ fun sparkMaxLinearMechanismSensor(
 
   return LinearMechanismSensor(
       diameter,
-      ratio,
       Timescale.REV_NEO,
       1.0,
       compensationVoltage,
